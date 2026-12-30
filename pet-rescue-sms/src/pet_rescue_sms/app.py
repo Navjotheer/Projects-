@@ -261,7 +261,7 @@ def handle_message(phone: str, body: str) -> list[str]:
     normalized = text.upper()
     step, data = get_conversation(phone)
 
-    greeting = "Thank you for using Pet Rescue. Reply FOUND to report a stray animal or LOST to check our database for a lost pet."
+    greeting = "Thank you for using Pet Rescue. Reply FOUND to report a stray animal or LOST to check the database for a lost pet."
     animal_prompt = "Please respond with the species and breed (for example: dog, husky)."
     if normalized in {"STOP", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"}:
         save_conversation(phone, "opted_out", {})
