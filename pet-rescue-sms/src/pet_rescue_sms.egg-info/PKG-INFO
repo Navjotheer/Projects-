@@ -5,3 +5,4 @@ Summary: SMS intake for found-pet reports and local animal resources
 Requires-Python: >=3.11
 Requires-Dist: fastapi<1,>=0.115
 Requires-Dist: uvicorn[standard]<1,>=0.30
+Requires-Dist: python-multipart<1,>=0.0.9
