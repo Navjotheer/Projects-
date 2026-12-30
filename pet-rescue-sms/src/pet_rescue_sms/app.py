@@ -359,20 +359,34 @@ def capture_page(token: str) -> Response:
 <html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pet Rescue report</title>
 <style>body{{font:17px system-ui;max-width:34rem;margin:2rem auto;padding:0 1rem}}label{{display:block;margin:1rem 0}}button{{font:inherit;padding:.7rem 1rem}}#status{{color:#333}}</style>
 <h1>Finish your Pet Rescue report</h1>
-<p>Take a photo of the animal. We’ll ask your browser to share your current location so we can find nearby resources. You can enter the city or ZIP instead if you decline location access.</p>
+<p>We’ll ask your browser for your location now. Tap Take photo to open your camera. After you take the photo, your report will submit automatically when location is ready.</p>
 <form method="post" enctype="multipart/form-data">
-  <label>Photo of the animal<br><input name="photo" type="file" accept="image/*" capture="environment" required></label>
-  <label>City, ZIP code, or nearest intersection<br><input name="area" autocomplete="street-address"></label>
+  <label>Photo of the animal<br><input id="photo" name="photo" type="file" accept="image/*" capture="environment" required></label>
+  <label id="area-label" hidden>Location wasn’t shared. Enter a city, ZIP code, or nearest intersection<br><input id="area" name="area" autocomplete="street-address"></label>
   <input name="latitude" id="latitude" type="hidden"><input name="longitude" id="longitude" type="hidden">
-  <p id="status">Location has not been shared yet.</p><button type="button" id="share">Share location</button> <button type="submit">Submit report</button>
+  <p id="status">Requesting location permission…</p><button id="submit" type="submit" hidden>Submit report</button>
 </form>
 <script>
-document.getElementById('share').addEventListener('click',()=>{{
- const status=document.getElementById('status');
- if(!navigator.geolocation){{status.textContent='Location is unavailable in this browser. Enter your city or ZIP.';return;}}
- status.textContent='Requesting location permission…';
- navigator.geolocation.getCurrentPosition(p=>{{document.getElementById('latitude').value=p.coords.latitude;document.getElementById('longitude').value=p.coords.longitude;status.textContent='Location ready.';}},()=>{{status.textContent='Location not shared. Enter your city or ZIP.';}},{{enableHighAccuracy:true,timeout:10000}});
-}});
+const photo=document.getElementById('photo');
+const area=document.getElementById('area');
+const areaLabel=document.getElementById('area-label');
+const submit=document.getElementById('submit');
+const status=document.getElementById('status');
+let locationState='pending';
+let submitted=false;
+function submitWhenReady(){{
+ if(submitted||!photo.files.length)return;
+ if(locationState==='ready'){{submitted=true;status.textContent='Submitting your report…';document.querySelector('form').requestSubmit();}}
+ else if(locationState==='denied'){{areaLabel.hidden=false;area.required=true;submit.hidden=false;status.textContent='Enter your city or ZIP, then submit your report.';}}
+}}
+photo.addEventListener('change',submitWhenReady);
+if(navigator.geolocation){{
+ navigator.geolocation.getCurrentPosition(p=>{{
+  document.getElementById('latitude').value=p.coords.latitude;
+  document.getElementById('longitude').value=p.coords.longitude;
+  locationState='ready';status.textContent='Location ready. Take a photo and it will submit automatically.';submitWhenReady();
+ }},()=>{{locationState='denied';status.textContent='Location wasn’t shared. You can still submit with a city or ZIP.';submitWhenReady();}},{{enableHighAccuracy:true,timeout:15000,maximumAge:0}});
+}}else{{locationState='denied';status.textContent='Location is unavailable in this browser. Enter a city or ZIP after taking a photo.';submitWhenReady();}}
 </script></html>"""
     return HTMLResponse(page)
 
