@@ -15,6 +15,14 @@ uvicorn pet_rescue_sms.app:app --reload
 
 The service listens at `http://127.0.0.1:8000`. `GET /health` reports whether it is running. Configure a messaging provider’s inbound SMS/MMS webhook to `POST /sms` when a public callback URL is available.
 
+To type through the conversation locally without a messaging provider, open a second terminal in the project folder and run:
+
+```sh
+python -m pet_rescue_sms.cli
+```
+
+Type replies at the `You:` prompt. When the service asks for a photo, any reply simulates an MMS attachment so you can continue the flow; it does not upload or analyze a real image. Type `:q` to exit. Completed reports and feedback use the same local SQLite database as the webhook.
+
 Set `PET_RESCUE_DB` to choose a database file and `PET_RESCUE_RESOURCES` to choose the JSON resource directory. The checked-in resource entry is editable in `data/resources.json`.
 
 ## Conversation
