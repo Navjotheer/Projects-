@@ -13,7 +13,7 @@ def main() -> None:
     print("Type :q at any prompt to exit. Type START to begin or restart.\n")
 
     # Begin in a known state for each simulator session.
-    for message in handle_message(phone, "START", None):
+    for message in handle_message(phone, "START"):
         print(f"Service: {message}")
 
     while True:
