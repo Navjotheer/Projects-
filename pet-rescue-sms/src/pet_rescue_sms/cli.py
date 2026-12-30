@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from .app import get_conversation, handle_message, initialize_database
+from .app import handle_message, initialize_database
 
 
 def main() -> None:
     initialize_database()
     phone = "local-cli-test"
     print("Pet Rescue SMS local simulator")
+    print("Keep the FastAPI server running so you can open capture links in a browser.")
     print("Type :q at any prompt to exit. Type START to begin or restart.\n")
 
     # Begin in a known state for each simulator session.
@@ -23,13 +24,7 @@ def main() -> None:
         if not reply:
             continue
 
-        step, _ = get_conversation(phone)
-        media_url = None
-        if step == "photo":
-            # This exercises the MMS branch without claiming to upload an image.
-            media_url = "local-simulator://photo-attachment"
-
-        for message in handle_message(phone, reply, media_url):
+        for message in handle_message(phone, reply):
             print(f"Service: {message}")
 
 
