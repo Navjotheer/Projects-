@@ -22,7 +22,7 @@ source .venv/bin/activate
 python -m pet_rescue_sms.cli
 ```
 
-The simulator prints the capture URL. Open it in a browser, take/select an image, grant location permission or enter a city/ZIP, and submit. Return to the simulator and reply `DONE` to receive the local resource and feedback messages when Twilio credentials are not configured.
+The simulator prints the capture URL. Open it in a browser, allow location, and take a photo; the page submits automatically. If location is declined, enter a street address or nearest intersection and submit. Return to the simulator and reply `DONE` to receive the local resource and feedback messages when Twilio credentials are not configured.
 
 ## Messaging setup
 
@@ -33,7 +33,7 @@ Configure your provider’s inbound SMS webhook as `POST /sms`. Set these enviro
 - `TWILIO_AUTH_TOKEN`
 - `TWILIO_FROM_NUMBER`
 
-The capture page requests browser location permission and requires a photo. If location is declined, the user must enter a city, ZIP code, or nearest intersection. Photos are stored in `private_media/`, excluded from Git, and report metadata is stored in `pet_rescue.sqlite3`.
+The capture page requests browser location permission and requires a photo. It stores GPS coordinates and the browser-reported accuracy in meters. If location is declined, the user must enter a street address or nearest intersection; a ZIP code alone is not accepted. Photos are stored in `private_media/`, excluded from Git, and report metadata is stored in `pet_rescue.sqlite3`.
 
 The starter resource directory is in `data/resources.json`. It includes the San José Animal Care & Services contact and a rough service radius for this MVP. The starter species/breed alias directory is `data/animal_taxonomy.json`; a reply such as `Husky` maps to canonical species `Dog` while the user’s original wording is preserved. Lost-pet search ranks saved found reports by species, breed, color/size words, and location text; its results are suggestions, not confirmed matches.
 

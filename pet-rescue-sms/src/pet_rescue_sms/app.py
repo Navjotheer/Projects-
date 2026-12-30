@@ -67,6 +67,7 @@ def initialize_database() -> None:
                 location_text TEXT NOT NULL,
                 latitude REAL,
                 longitude REAL,
+                location_accuracy_meters REAL,
                 seen_at TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'open'
@@ -95,6 +96,7 @@ def initialize_database() -> None:
             ("photo_path", "TEXT"),
             ("latitude", "REAL"),
             ("longitude", "REAL"),
+            ("location_accuracy_meters", "REAL"),
             ("user_reported_description", "TEXT"),
         ):
             if name not in columns:
@@ -115,7 +117,7 @@ def resource_text(location: str = "", latitude: float | None = None, longitude: 
         area_matches = item.get("area", "").casefold() in normalized_location
         gps_matches = False
         if latitude is not None and longitude is not None:
-            # A starter service-radius check; replace with ZIP or city boundaries as coverage grows.
+            # A starter service-radius check; use detailed service boundaries as coverage grows.
             radius = float(item.get("service_radius_miles", 0))
             dy = (latitude - float(item.get("latitude", 0))) * 69.0
             dx = (longitude - float(item.get("longitude", 0))) * 54.6
@@ -158,16 +160,24 @@ def create_capture_token(phone: str) -> str:
     return token
 
 
-def complete_report(phone: str, data: dict, photo_path: str, area: str, lat: float | None, lon: float | None) -> int:
+def complete_report(
+    phone: str,
+    data: dict,
+    photo_path: str,
+    area: str,
+    lat: float | None,
+    lon: float | None,
+    accuracy_meters: float | None,
+) -> int:
     location = area.strip() or (f"GPS {lat:.5f}, {lon:.5f}" if lat is not None and lon is not None else "Location not provided")
     now = now_iso()
     with connect() as db:
         cur = db.execute(
             """INSERT INTO reports(
                 report_type, reporter_phone, animal_type, user_reported_description, user_reported_breed,
-                color_size_notes, photo_path, location_text, latitude, longitude,
+                color_size_notes, photo_path, location_text, latitude, longitude, location_accuracy_meters,
                 seen_at, created_at
-            ) VALUES ('found', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ) VALUES ('found', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 phone,
                 data["animal_type"],
@@ -178,6 +188,7 @@ def complete_report(phone: str, data: dict, photo_path: str, area: str, lat: flo
                 location,
                 lat,
                 lon,
+                accuracy_meters,
                 data.get("seen_at", now),
                 now,
             ),
@@ -351,7 +362,7 @@ def handle_message(phone: str, body: str) -> list[str]:
         data["color_size_notes"] = text
         if data["report_type"] == "lost":
             save_conversation(phone, "lost_location", data)
-            return ["Where was your pet last seen? Send the city, ZIP code, or nearest intersection."]
+            return ["Where was your pet last seen? Send the street address or nearest intersection. A ZIP code alone is too broad."]
         token = create_capture_token(phone)
         data["capture_token"] = token
         save_conversation(phone, "awaiting_capture", data)
@@ -406,11 +417,11 @@ def capture_page(token: str) -> Response:
 <html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pet Rescue report</title>
 <style>body{{font:17px system-ui;max-width:34rem;margin:2rem auto;padding:0 1rem}}label{{display:block;margin:1rem 0}}button{{font:inherit;padding:.7rem 1rem}}#status{{color:#333}}</style>
 <h1>Finish your Pet Rescue report</h1>
-<p>We’ll ask your browser for your location now. Tap Take photo to open your camera. After you take the photo, your report will submit automatically when location is ready.</p>
+<p>We’ll ask your browser for your current location now. Allow location access for the most precise sighting point. Tap Take photo to open your camera; your report submits automatically after the photo and location are ready.</p>
 <form method="post" enctype="multipart/form-data">
   <label>Photo of the animal<br><input id="photo" name="photo" type="file" accept="image/*" capture="environment" required></label>
-  <label id="area-label" hidden>Location wasn’t shared. Enter a city, ZIP code, or nearest intersection<br><input id="area" name="area" autocomplete="street-address"></label>
-  <input name="latitude" id="latitude" type="hidden"><input name="longitude" id="longitude" type="hidden">
+  <label id="area-label">Street address or nearest intersection (optional if GPS is shared)<br><input id="area" name="area" autocomplete="street-address"></label>
+  <input name="latitude" id="latitude" type="hidden"><input name="longitude" id="longitude" type="hidden"><input name="accuracy_meters" id="accuracy_meters" type="hidden">
   <p id="status">Requesting location permission…</p><button id="submit" type="submit" hidden>Submit report</button>
 </form>
 <script>
@@ -424,16 +435,17 @@ let submitted=false;
 function submitWhenReady(){{
  if(submitted||!photo.files.length)return;
  if(locationState==='ready'){{submitted=true;status.textContent='Submitting your report…';document.querySelector('form').requestSubmit();}}
- else if(locationState==='denied'){{areaLabel.hidden=false;area.required=true;submit.hidden=false;status.textContent='Enter your city or ZIP, then submit your report.';}}
+ else if(locationState==='denied'){{areaLabel.hidden=false;area.required=true;submit.hidden=false;status.textContent='Enter a street address or nearest intersection, then submit your report.';}}
 }}
 photo.addEventListener('change',submitWhenReady);
 if(navigator.geolocation){{
  navigator.geolocation.getCurrentPosition(p=>{{
   document.getElementById('latitude').value=p.coords.latitude;
   document.getElementById('longitude').value=p.coords.longitude;
-  locationState='ready';status.textContent='Location ready. Take a photo and it will submit automatically.';submitWhenReady();
- }},()=>{{locationState='denied';status.textContent='Location wasn’t shared. You can still submit with a city or ZIP.';submitWhenReady();}},{{enableHighAccuracy:true,timeout:15000,maximumAge:0}});
-}}else{{locationState='denied';status.textContent='Location is unavailable in this browser. Enter a city or ZIP after taking a photo.';submitWhenReady();}}
+  document.getElementById('accuracy_meters').value=p.coords.accuracy;
+  locationState='ready';status.textContent='Location captured (about '+Math.round(p.coords.accuracy)+' meters accuracy). Take a photo and it will submit automatically.';submitWhenReady();
+ }},()=>{{locationState='denied';status.textContent='Location wasn’t shared. Enter a street address or nearest intersection instead.';submitWhenReady();}},{{enableHighAccuracy:true,timeout:15000,maximumAge:0}});
+}}else{{locationState='denied';status.textContent='Location is unavailable in this browser. Enter a street address or nearest intersection after taking a photo.';submitWhenReady();}}
 </script></html>"""
     return HTMLResponse(page)
 
@@ -445,6 +457,7 @@ async def submit_capture(
     area: str = Form(""),
     latitude: str = Form(""),
     longitude: str = Form(""),
+    accuracy_meters: str = Form(""),
 ) -> Response:
     with connect() as db:
         token_row = db.execute("SELECT phone, created_at, used_at FROM capture_tokens WHERE token = ?", (token,)).fetchone()
@@ -462,10 +475,13 @@ async def submit_capture(
     try:
         lat = float(latitude) if latitude else None
         lon = float(longitude) if longitude else None
+        accuracy = float(accuracy_meters) if accuracy_meters else None
     except ValueError:
-        lat = lon = None
+        lat = lon = accuracy = None
+    if (lat is None) != (lon is None):
+        lat = lon = accuracy = None
     if (lat is None or lon is None) and not area.strip():
-        return HTMLResponse("<h1>Share your location or enter a city/ZIP before submitting.</h1>", status_code=400)
+        return HTMLResponse("<h1>Share your location or enter a street address/nearest intersection before submitting.</h1>", status_code=400)
 
     extension = mimetypes.guess_extension(media_type) or ".img"
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
@@ -481,7 +497,8 @@ async def submit_capture(
     data["latitude"] = lat
     data["longitude"] = lon
     data["location_text"] = area.strip() or f"GPS {lat:.5f}, {lon:.5f}"
-    data["report_id"] = complete_report(phone, data, filename, area, lat, lon)
+    data["report_id"] = complete_report(phone, data, filename, area, lat, lon, accuracy)
+    data["location_accuracy_meters"] = accuracy
     with connect() as db:
         db.execute("UPDATE capture_tokens SET used_at = ? WHERE token = ?", (now_iso(), token))
 
