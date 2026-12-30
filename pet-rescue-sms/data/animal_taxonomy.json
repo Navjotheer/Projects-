@@ -1,0 +1,24 @@
+{
+  "species": [
+    {"name": "Dog", "aliases": ["dog", "dogs", "puppy", "puppies", "canine"]},
+    {"name": "Cat", "aliases": ["cat", "cats", "kitten", "kittens", "feline"]},
+    {"name": "Rabbit", "aliases": ["rabbit", "rabbits", "bunny", "bunnies"]}
+  ],
+  "breeds": [
+    {"name": "Siberian Husky", "species": "Dog", "aliases": ["husky", "siberian husky"]},
+    {"name": "Labrador Retriever", "species": "Dog", "aliases": ["labrador", "labrador retriever", "lab"]},
+    {"name": "Golden Retriever", "species": "Dog", "aliases": ["golden", "golden retriever"]},
+    {"name": "German Shepherd", "species": "Dog", "aliases": ["german shepherd", "gsd"]},
+    {"name": "Beagle", "species": "Dog", "aliases": ["beagle"]},
+    {"name": "Poodle", "species": "Dog", "aliases": ["poodle"]},
+    {"name": "Chihuahua", "species": "Dog", "aliases": ["chihuahua"]},
+    {"name": "Bulldog", "species": "Dog", "aliases": ["bulldog"]},
+    {"name": "Border Collie", "species": "Dog", "aliases": ["border collie"]},
+    {"name": "Dachshund", "species": "Dog", "aliases": ["dachshund", "wiener dog"]},
+    {"name": "Siamese", "species": "Cat", "aliases": ["siamese", "siamese cat"]},
+    {"name": "Maine Coon", "species": "Cat", "aliases": ["maine coon"]},
+    {"name": "Persian", "species": "Cat", "aliases": ["persian", "persian cat"]},
+    {"name": "Ragdoll", "species": "Cat", "aliases": ["ragdoll"]},
+    {"name": "Bengal", "species": "Cat", "aliases": ["bengal", "bengal cat"]}
+  ]
+}

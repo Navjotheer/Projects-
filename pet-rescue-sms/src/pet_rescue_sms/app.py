@@ -25,6 +25,7 @@ from fastapi.responses import HTMLResponse
 ROOT = Path(__file__).resolve().parents[2]
 DB_PATH = Path(os.environ.get("PET_RESCUE_DB", ROOT / "pet_rescue.sqlite3"))
 RESOURCES_PATH = Path(os.environ.get("PET_RESCUE_RESOURCES", ROOT / "data" / "resources.json"))
+TAXONOMY_PATH = Path(os.environ.get("PET_RESCUE_TAXONOMY", ROOT / "data" / "animal_taxonomy.json"))
 MEDIA_DIR = Path(os.environ.get("PET_RESCUE_MEDIA_DIR", ROOT / "private_media"))
 PUBLIC_BASE_URL = os.environ.get("PET_RESCUE_PUBLIC_URL", "http://127.0.0.1:8000").rstrip("/")
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
@@ -57,6 +58,7 @@ def initialize_database() -> None:
                 report_type TEXT NOT NULL DEFAULT 'found',
                 reporter_phone TEXT NOT NULL,
                 animal_type TEXT NOT NULL,
+                user_reported_description TEXT,
                 user_reported_breed TEXT,
                 system_matched_breed TEXT,
                 system_breed_confidence REAL,
@@ -93,6 +95,7 @@ def initialize_database() -> None:
             ("photo_path", "TEXT"),
             ("latitude", "REAL"),
             ("longitude", "REAL"),
+            ("user_reported_description", "TEXT"),
         ):
             if name not in columns:
                 db.execute(f"ALTER TABLE reports ADD COLUMN {name} {declaration}")
@@ -161,13 +164,14 @@ def complete_report(phone: str, data: dict, photo_path: str, area: str, lat: flo
     with connect() as db:
         cur = db.execute(
             """INSERT INTO reports(
-                report_type, reporter_phone, animal_type, user_reported_breed,
+                report_type, reporter_phone, animal_type, user_reported_description, user_reported_breed,
                 color_size_notes, photo_path, location_text, latitude, longitude,
                 seen_at, created_at
-            ) VALUES ('found', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ) VALUES ('found', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 phone,
                 data["animal_type"],
+                data.get("user_reported_description"),
                 data.get("user_reported_breed"),
                 data.get("color_size_notes"),
                 photo_path,
@@ -197,12 +201,54 @@ def final_report_messages(data: dict) -> list[str]:
     ]
 
 
-def parse_animal_details(text: str) -> tuple[str, str | None]:
-    parts = [part.strip() for part in text.replace("/", ",").split(",", 1)]
+def load_taxonomy() -> dict:
+    try:
+        return json.loads(TAXONOMY_PATH.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {"species": [], "breeds": []}
+
+
+def normalize_animal_details(text: str) -> tuple[str, str | None, str]:
+    """Map a species or breed reply to canonical species and preserve the exact reply."""
+    raw = text.strip()
+    normalized = raw.casefold().strip()
+    taxonomy = load_taxonomy()
+    species_map = {
+        alias.casefold(): item["name"]
+        for item in taxonomy.get("species", [])
+        for alias in [item["name"], *item.get("aliases", [])]
+    }
+    breed_map = {
+        alias.casefold(): item
+        for item in taxonomy.get("breeds", [])
+        for alias in [item["name"], *item.get("aliases", [])]
+    }
+
+    parts = [part.strip() for part in raw.replace("/", ",").split(",", 1)]
     if len(parts) == 2:
-        return parts[0], parts[1] or None
-    words = text.split(maxsplit=1)
-    return (words[0], words[1]) if len(words) == 2 else (text.strip(), None)
+        first, second = parts
+        canonical_species = species_map.get(first.casefold())
+        matched_breed = breed_map.get(second.casefold())
+        if canonical_species:
+            return canonical_species, second or None, raw
+        first_breed = breed_map.get(first.casefold())
+        if first_breed:
+            return first_breed["species"], first, raw
+        if matched_breed:
+            return matched_breed["species"], second, raw
+
+    if normalized in breed_map:
+        return breed_map[normalized]["species"], raw, raw
+    if normalized in species_map:
+        return species_map[normalized], None, raw
+    # Handle replies such as "husky mix" or "maybe a husky" using a known breed alias.
+    for alias, item in sorted(breed_map.items(), key=lambda entry: len(entry[0]), reverse=True):
+        if alias in normalized:
+            return item["species"], raw, raw
+    for alias, canonical_species in species_map.items():
+        if alias in normalized:
+            return canonical_species, None, raw
+    return "Unknown", raw or None, raw
 
 
 def find_possible_sightings(data: dict, location: str) -> list[str]:
@@ -262,7 +308,7 @@ def handle_message(phone: str, body: str) -> list[str]:
     step, data = get_conversation(phone)
 
     greeting = "Thank you for using Pet Rescue. Reply FOUND to report a stray animal or LOST to check the database for a lost pet."
-    animal_prompt = "Please respond with the species and breed (for example: dog, husky)."
+    animal_prompt = "Please respond with the species or breed."
     if normalized in {"STOP", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"}:
         save_conversation(phone, "opted_out", {})
         return ["You’re opted out and won’t receive more messages. Reply START to begin again."]
@@ -295,11 +341,12 @@ def handle_message(phone: str, body: str) -> list[str]:
         save_conversation(phone, "animal_details", data)
         return [animal_prompt]
     if step == "animal_details":
-        animal_type, breed = parse_animal_details(text)
+        animal_type, breed, reported_description = normalize_animal_details(text)
         data["animal_type"] = animal_type
+        data["user_reported_description"] = reported_description
         data["user_reported_breed"] = None if (breed or "").upper() in {"NOT SURE", "UNKNOWN"} else breed
         save_conversation(phone, "color_size", data)
-        return [f"What is the color and size of the {animal_type}?"]
+        return [f"What is the color and size of the {animal_type.casefold()}?" if animal_type != "Unknown" else "What is the color and size of the animal?"]
     if step == "color_size":
         data["color_size_notes"] = text
         if data["report_type"] == "lost":

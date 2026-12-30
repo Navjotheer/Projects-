@@ -35,8 +35,8 @@ Configure your provider’s inbound SMS webhook as `POST /sms`. Set these enviro
 
 The capture page requests browser location permission and requires a photo. If location is declined, the user must enter a city, ZIP code, or nearest intersection. Photos are stored in `private_media/`, excluded from Git, and report metadata is stored in `pet_rescue.sqlite3`.
 
-The starter resource directory is in `data/resources.json`. It includes the San José Animal Care & Services contact and a rough service radius for this MVP. Lost-pet search ranks saved found reports by species, breed, color/size words, and location text; its results are suggestions, not confirmed matches.
+The starter resource directory is in `data/resources.json`. It includes the San José Animal Care & Services contact and a rough service radius for this MVP. The starter species/breed alias directory is `data/animal_taxonomy.json`; a reply such as `Husky` maps to canonical species `Dog` while the user’s original wording is preserved. Lost-pet search ranks saved found reports by species, breed, color/size words, and location text; its results are suggestions, not confirmed matches.
 
 ## Before production
 
-Configure HTTPS, validate provider webhook signatures, use durable private object storage, and review location/photo retention. The current local SQLite and filesystem storage are for the MVP. Breed image analysis is not connected; `system_matched_breed` remains separate from the user-reported breed.
+Configure HTTPS, validate provider webhook signatures, use durable private object storage, and review location/photo retention. The current local SQLite and filesystem storage are for the MVP. Breed image analysis is not connected yet; `system_matched_breed` and its confidence remain separate from the user-reported description and breed. The image must be analyzed by a vision model on the backend; iOS Photos’ recognition is not generally embedded as breed metadata in the uploaded image.
